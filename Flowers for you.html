@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flowers for you</title>
+<meta name="claude:search" content="An animated flower gift page. Press a button and a colorful garden grows and blooms in a night sky, followed by a sweet message. A digital bouquet with falling petals.">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:#14123a;color:#fff4ec;font-family:Fraunces,Georgia,serif;font-style:italic;text-align:center}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#start,#end{position:fixed;left:0;right:0;padding:0 24px}
+#start{top:38%}
+#end{top:calc(8% + env(safe-area-inset-top,0px));opacity:0;transition:opacity 2s;pointer-events:none}
+#end.show{opacity:1;pointer-events:auto}
+h1{font-weight:400;font-size:clamp(1.7rem,7vw,3rem);margin:0 0 16px;text-shadow:0 2px 12px #14123a}
+button{font:inherit;font-size:1.15rem;border:0;border-radius:99px;padding:14px 26px;background:#ffd1dc;color:#3a1038;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#end button{font-size:.95rem;padding:8px 18px}
+</style>
+</head>
+<body>
+<canvas aria-label="A garden of flowers growing"></canvas>
+<div id="start"><h1>I made something for you, Meee 🙃</h1><button id="go">Click here to see your flowers</button></div>
+<div id="end"><h1 id="msg"></h1><p>Tap a dandelion and make a wish</p><button id="again">Watch them grow again</button></div>
+<script>
+// CHANGE YOUR MESSAGE HERE
+const MESSAGE = "These flowers will never fade, just like how special you are to me.";
+
+const c=document.querySelector('canvas'),x=c.getContext('2d');
+const $=id=>document.getElementById(id);
+const colors=['#ff5c8a','#ffb627','#b084ff','#ff7b54','#4cd9e8','#ff8fd8','#fff1a8','#e63950'];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W,H,flowers=[],petals=[],flying=[],t0=null;
+
+// one soft glow, drawn once and reused behind every head
+const glow=document.createElement('canvas');glow.width=glow.height=128;
+{const g=glow.getContext('2d'),r=g.createRadialGradient(64,64,0,64,64,64);
+r.addColorStop(0,'#fff4ec55');r.addColorStop(1,'#fff4ec00');g.fillStyle=r;g.fillRect(0,0,128,128);}
+$('msg').textContent=MESSAGE;
+
+const clamp=v=>Math.max(0,Math.min(1,v));
+const ease=v=>1-Math.pow(1-v,3);
+
+function setup(){
+  const d=devicePixelRatio||1;
+  W=innerWidth;H=innerHeight;
+  c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
+  const n=Math.round(Math.max(7,Math.min(18,W/70)));
+  flowers=Array.from({length:n},(_,i)=>({
+    x:W*(i+.5)/n+(Math.random()-.5)*30,
+    h:H*(.2+Math.random()*.38),
+    r:Math.min(W,H)*(.08+Math.random()*.05),
+    bend:(Math.random()-.5)*90,
+    color:colors[i%colors.length],
+    petals:5+Math.floor(Math.random()*5),
+    delay:Math.random()*2.5,
+    z:Math.random()
+  })).map(f=>({...f,r:f.r*(.55+.6*f.z)})).sort((a,b)=>a.z-b.z);
+  petals=Array.from({length:35},()=>({x:Math.random()*W,y:Math.random()*H,v:20+Math.random()*35,p:Math.random()*7,color:colors[Math.floor(Math.random()*colors.length)]}));
+}
+
+function oval(px,py,rx,ry,a,color){
+  x.fillStyle=color;x.beginPath();x.ellipse(px,py,rx,ry,a,0,7);x.fill();
+}
+
+// adds one dandelion seed (stalk and tuft) to the current path
+function seed(px,py,len,a){
+  const ex=px+Math.cos(a)*len, ey=py+Math.sin(a)*len;
+  x.moveTo(px,py);x.lineTo(ex,ey);
+  for(let k=-2;k<=2;k++){
+    x.moveTo(ex,ey);x.lineTo(ex+Math.cos(a+k*.6)*len*.22,ey+Math.sin(a+k*.6)*len*.22);
+  }
+}
+
+// point on the curved stem
+function point(f,u,sway){
+  const q=1-u;
+  return [q*q*f.x+2*q*u*(f.x+f.bend)+u*u*(f.x+sway),
+          q*q*H+2*q*u*(H-f.h*.55)+u*u*(H-f.h)];
+}
+
+function draw(now){
+  x.clearRect(0,0,W,H);
+  if(t0!==null){
+    const t=reduce?20:(now-t0)/1000;
+    for(const f of flowers){
+      const age=t-f.delay, grow=ease(clamp(age/3));
+      // a blown dandelion stays bare for 3s, then regrows
+      const bloom=ease(clamp(f.blown?(now-f.blown)/2000-1.5:(age-2.4)/2));
+      if(grow<=0)continue;
+      const sway=reduce?0:Math.sin(now/1100+f.x)*5;
+      x.globalAlpha=.5+.5*f.z;
+      x.strokeStyle='#4fae72';x.lineWidth=2+3*f.z;x.lineCap='round';x.beginPath();x.moveTo(f.x,H);
+      for(let u=.04;u<=grow;u+=.04)x.lineTo(...point(f,u,sway));
+      x.stroke();
+      [.35,.6].forEach((u,i)=>{
+        const s=clamp((grow-u)*4)*f.r*.7, side=i?1:-1, [px,py]=point(f,u,sway);
+        if(s>0)oval(px+side*s,py-s*.3,s,s*.4,-side*.4,'#63c686');
+      });
+      const [hx,hy]=point(f,grow,sway);
+      f.hx=hx;f.hy=hy;f.open=bloom;
+      if(bloom===0){oval(hx,hy,5,8,0,'#63c686');continue;}
+      // 0 = yellow flower, 1 = puffball
+      const m=clamp(f.blown?(now-f.blown)/1000-5:(age-4.6)/1.5);
+      f.open=m;
+      const s=f.r*2.6*bloom;
+      x.drawImage(glow,hx-s/2,hy-s/2,s,s);
+      if(m<1){
+        x.globalAlpha=(.5+.5*f.z)*(1-m);
+        for(let i=0;i<24;i++){
+          const a=i*Math.PI/12, len=f.r*bloom*(i%2?.8:1);
+          oval(hx+Math.cos(a)*len*.5,hy+Math.sin(a)*len*.5,len*.5,len*.1,a,i%2?'#ffb627':'#ffd93d');
+        }
+      }
+      x.globalAlpha=(.5+.5*f.z)*m;
+      x.beginPath();
+      for(let i=0;i<70;i++){
+        // golden angle spreads the seeds evenly, like a puffball
+        const len=f.r*1.2*bloom*Math.max(.35,Math.sqrt((i+.5)/70));
+        seed(hx,hy,len,i*2.4);
+      }
+      // wide tinted stroke first, thin white on top
+      x.strokeStyle=f.color+'70';x.lineWidth=2.5;x.stroke();
+      x.strokeStyle='#fff4ecd0';x.lineWidth=.8;x.stroke();
+      x.globalAlpha=.5+.5*f.z;
+      oval(hx,hy,f.r*.16*bloom,f.r*.16*bloom,0,'#fff4ec');
+    }
+    flying=flying.filter(s=>now-s.born<6000);
+    for(const s of flying){
+      const a=(now-s.born)/1000;
+      x.globalAlpha=1-a/6;x.strokeStyle=s.color;x.lineWidth=1;x.beginPath();
+      seed(s.x+s.vx*a+15*a*a,s.y+s.vy*a-4*a*a,s.len,-1.57+Math.sin(a*3+s.vx)*.5);
+      x.stroke();
+    }
+    x.globalAlpha=1;
+    if(t>6){
+      $('end').classList.add('show');
+      if(!reduce)for(const p of petals){
+        const s=(t-6)*p.v;
+        x.strokeStyle=p.color;x.lineWidth=1;x.beginPath();
+        seed((p.x+s*.6+Math.sin(t+p.p)*25)%(W+20)-10,H+20-(s+p.y)%(H+40),16,-1.57+Math.sin(t+p.p)*.4);
+        x.stroke();
+      }
+    }
+  }
+  requestAnimationFrame(draw);
+}
+
+function start(){
+  setup();
+  flying=[];
+  $('start').hidden=true;
+  $('end').classList.remove('show');
+  t0=performance.now();
+}
+$('go').onclick=$('again').onclick=start;
+c.onpointerdown=e=>{
+  const f=[...flowers].reverse().find(f=>f.open>.9&&Math.hypot(e.clientX-f.hx,e.clientY-f.hy)<f.r*1.3);
+  if(!f)return;
+  f.blown=performance.now();f.open=0;
+  for(let i=0;i<70;i++){
+    const a=i*2.4, v=15+Math.random()*60;
+    flying.push({x:f.hx,y:f.hy,vx:Math.cos(a)*v+30,vy:Math.sin(a)*v-40,len:f.r*.3,color:f.color,born:f.blown});
+  }
+};
+addEventListener('resize',setup);
+setup();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
